@@ -53,16 +53,20 @@ public final class VerifyNatives {
   /**
    * Entry point.
    *
-   * @param args the expected compression and encryption variant names
+   * @param args the expected compression and encryption variant names, and optionally
+   *     {@code no-aesni} to load crumple with the AES-NI library disabled
    * @throws Exception if a codec fails unexpectedly
    */
   public static void main(String[] args) throws Exception {
-    if (args.length != 2) {
-      System.err.println("usage: VerifyNatives <expected compression> <expected encryption>");
+    boolean noAesNi = args.length == 3 && args[2].equals("no-aesni");
+    if (args.length != 2 && !noAesNi) {
+      System.err.println(
+          "usage: VerifyNatives <expected compression> <expected encryption> [no-aesni]");
       System.exit(2);
     }
 
-    CrumpleLoadResult result = Crumple.load(CrumpleOptions.defaults());
+    CrumpleLoadResult result = Crumple.load(
+        CrumpleOptions.defaults().withAesNiEnabled(!noAesNi));
     System.out.println("compression: " + result.compress().name());
     System.out.println("encryption:  " + result.cipher().name());
     for (CrumpleLoadFailure failure : result.failures()) {

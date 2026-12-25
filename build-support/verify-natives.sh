@@ -9,7 +9,7 @@
 # JDK 25. Alpine installs its own (musl) JRE.
 #
 # On Linux x86_64, this checks the AES-NI library, and then the OpenSSL one behind it with an AES-NI
-# library that doesn't load, as on a CPU without AES.
+# library that doesn't load, as on a CPU without AES, and with the AES-NI library disabled in the options.
 
 set -euo pipefail
 
@@ -64,7 +64,8 @@ run=("$CONTAINER_ENGINE" run --rm -v "$(pwd)/$bundle:/bundle:ro" -v "$(pwd)/$bro
 # Runs in the container, with java on the PATH: <main class> <compression> <cipher> <OpenSSL cipher>
 # shellcheck disable=SC2016
 verify='java --enable-native-access=ALL-UNNAMED -cp "/bundle/*" "$1" "$2" "$3" \
-  && java --enable-native-access=ALL-UNNAMED -cp "/broken:/bundle/*" "$1" "$2" "$4"'
+  && java --enable-native-access=ALL-UNNAMED -cp "/broken:/bundle/*" "$1" "$2" "$4" \
+  && java --enable-native-access=ALL-UNNAMED -cp "/bundle/*" "$1" "$2" "$4" no-aesni'
 
 # The single-quoted scripts below expand their variables inside the container.
 # shellcheck disable=SC2016

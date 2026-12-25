@@ -33,6 +33,7 @@ import io.papermc.crumple.encryption.CrumpleCipher;
 import io.papermc.crumple.encryption.CrumpleCipherFactory;
 import io.papermc.crumple.internal.compression.JavaCrumpleCompressor;
 import io.papermc.crumple.internal.encryption.JavaCrumpleCipher;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import javax.crypto.SecretKey;
@@ -59,6 +60,23 @@ class CrumpleTest {
     assertSame(JavaCrumpleCipher.FACTORY, result.cipher().factory());
 
     assertTrue(result.failures().isEmpty(), () -> "unexpected " + result.failures());
+  }
+
+  @Test
+  void optionsKeepEachOther() {
+    Path tmpDir = Path.of("natives");
+    CrumpleOptions options = CrumpleOptions.defaults()
+        .withAesNiEnabled(false)
+        .withNativesEnabled(false)
+        .withTemporaryDirectory(tmpDir);
+    assertFalse(options.aesNiEnabled());
+    assertFalse(options.nativesEnabled());
+    assertEquals(tmpDir, options.temporaryDirectory());
+
+    assertTrue(options.withAesNiEnabled(true).aesNiEnabled());
+    assertFalse(options.withAesNiEnabled(true).nativesEnabled());
+    assertEquals(tmpDir, options.withAesNiEnabled(true).temporaryDirectory());
+    assertTrue(CrumpleOptions.defaults().aesNiEnabled());
   }
 
   @Test

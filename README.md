@@ -11,7 +11,7 @@ native library is built for each supported ABI: currently OpenSSL 1.1.x and Open
 system-provided CommonCrypto library is used instead.
 
 On Linux x86_64, encryption uses the CPU's AES instructions directly instead, without OpenSSL. OpenSSL is the fallback
-there, for CPUs without AES or SSSE3.
+there, for CPUs without AES or SSSE3. To always use OpenSSL, pass `withAesNiEnabled(false)` to `Crumple.load`.
 
 When no native library is available for the current platform, crumple falls back to the JDK's
 `java.util.zip` and `javax.crypto` implementations.
@@ -22,6 +22,7 @@ When no native library is available for the current platform, crumple falls back
 // Exactly once, at startup, before anything else:
 CrumpleLoadResult result = Crumple.load(CrumpleOptions.defaults()
     .withNativesEnabled(true)
+    .withAesNiEnabled(true) // false = use OpenSSL instead
     .withTemporaryDirectory(null)); // null = the JVM's default temporary directory
 
 result.compress().name();      // e.g. "libdeflate (Linux x86_64)", for logging
