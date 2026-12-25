@@ -53,16 +53,20 @@ public final class VerifyNatives {
   /**
    * Entry point.
    *
-   * @param args the expected compression and encryption variant names
+   * @param args the expected compression and encryption variant names, and optionally
+   *     {@code no-aesni} to load crumple with the AES-NI library disabled
    * @throws Exception if a codec fails unexpectedly
    */
   public static void main(String[] args) throws Exception {
-    if (args.length != 2) {
-      System.err.println("usage: VerifyNatives <expected compression> <expected encryption>");
+    boolean noAesNi = args.length == 3 && args[2].equals("no-aesni");
+    if (args.length != 2 && !noAesNi) {
+      System.err.println(
+          "usage: VerifyNatives <expected compression> <expected encryption> [no-aesni]");
       System.exit(2);
     }
 
-    CrumpleLoadResult result = Crumple.load(CrumpleOptions.defaults());
+    CrumpleLoadResult result = Crumple.load(
+        CrumpleOptions.defaults().withAesNiEnabled(!noAesNi));
     System.out.println("compression: " + result.compress().name());
     System.out.println("encryption:  " + result.cipher().name());
     for (CrumpleLoadFailure failure : result.failures()) {
@@ -115,12 +119,18 @@ public final class VerifyNatives {
   }
 
   private static boolean cipherMatchesNist(CrumpleCipherFactory factory) throws Exception {
+    SecretKeySpec key = new SecretKeySpec(NIST_KEY, "AES");
     ByteBuf buf = Unpooled.directBuffer(NIST_PLAINTEXT.length).writeBytes(NIST_PLAINTEXT);
-    try (CrumpleCipher cipher = factory.forEncryption(
-        new SecretKeySpec(NIST_KEY, "AES"), NIST_IV)) {
-      cipher.process(buf);
+    try (CrumpleCipher encrypt = factory.forEncryption(key, NIST_IV);
+        CrumpleCipher decrypt = factory.forDecryption(key, NIST_IV)) {
+      encrypt.process(buf);
       if (!Arrays.equals(NIST_CIPHERTEXT, ByteBufUtil.getBytes(buf))) {
         System.err.println("FAIL: encryption does not match the NIST AES-CFB8 test vector");
+        return false;
+      }
+      decrypt.process(buf);
+      if (!Arrays.equals(NIST_PLAINTEXT, ByteBufUtil.getBytes(buf))) {
+        System.err.println("FAIL: decryption does not match the NIST AES-CFB8 test vector");
         return false;
       }
       return true;

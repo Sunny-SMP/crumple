@@ -27,13 +27,16 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  */
 public final class CrumpleOptions {
 
-  private static final CrumpleOptions DEFAULTS = new CrumpleOptions(true, null);
+  private static final CrumpleOptions DEFAULTS = new CrumpleOptions(true, true, null);
 
   private final boolean nativesEnabled;
+  private final boolean aesNiEnabled;
   private final @Nullable Path temporaryDirectory;
 
-  private CrumpleOptions(boolean nativesEnabled, @Nullable Path temporaryDirectory) {
+  private CrumpleOptions(boolean nativesEnabled, boolean aesNiEnabled,
+      @Nullable Path temporaryDirectory) {
     this.nativesEnabled = nativesEnabled;
+    this.aesNiEnabled = aesNiEnabled;
     this.temporaryDirectory = temporaryDirectory;
   }
 
@@ -58,6 +61,17 @@ public final class CrumpleOptions {
   }
 
   /**
+   * Returns whether the encryption library that uses the CPU's AES instructions directly may be
+   * loaded. When {@code false}, encryption uses the next native library for the platform, which is
+   * OpenSSL. Only matters on Linux x86_64. Defaults to {@code true}.
+   *
+   * @return whether the AES-NI library is enabled
+   */
+  public boolean aesNiEnabled() {
+    return aesNiEnabled;
+  }
+
+  /**
    * Returns the directory native libraries are extracted to before loading, or {@code null} for
    * the JVM's default temporary directory. Defaults to {@code null}.
    *
@@ -74,7 +88,17 @@ public final class CrumpleOptions {
    * @return the new options
    */
   public CrumpleOptions withNativesEnabled(boolean nativesEnabled) {
-    return new CrumpleOptions(nativesEnabled, temporaryDirectory);
+    return new CrumpleOptions(nativesEnabled, aesNiEnabled, temporaryDirectory);
+  }
+
+  /**
+   * Returns a copy of these options with the AES-NI encryption library enabled or disabled.
+   *
+   * @param aesNiEnabled whether the AES-NI library may be loaded
+   * @return the new options
+   */
+  public CrumpleOptions withAesNiEnabled(boolean aesNiEnabled) {
+    return new CrumpleOptions(nativesEnabled, aesNiEnabled, temporaryDirectory);
   }
 
   /**
@@ -85,12 +109,13 @@ public final class CrumpleOptions {
    * @return the new options
    */
   public CrumpleOptions withTemporaryDirectory(@Nullable Path temporaryDirectory) {
-    return new CrumpleOptions(nativesEnabled, temporaryDirectory);
+    return new CrumpleOptions(nativesEnabled, aesNiEnabled, temporaryDirectory);
   }
 
   @Override
   public String toString() {
     return "CrumpleOptions[nativesEnabled=" + nativesEnabled
+        + ", aesNiEnabled=" + aesNiEnabled
         + ", temporaryDirectory=" + temporaryDirectory + "]";
   }
 }

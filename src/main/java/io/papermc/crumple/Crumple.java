@@ -156,6 +156,14 @@ public final class Crumple {
   private static List<Variant<CrumpleCipherFactory>> cipherVariants(CrumpleOptions options) {
     @Nullable Path tmpDir = options.temporaryDirectory();
     return List.of(
+        // These fail to load on a CPU without AES and SSSE3, which leaves it to OpenSSL below.
+        Variant.ofNative(whenAesNi(options, NativeConstraints.LINUX_X86_64),
+            copyAndLoadNative("/linux_x86_64/crumple-cipher-aesni.so", tmpDir), // Ubuntu 20.04
+            "AES-NI (Linux x86_64)", NativeCrumpleCipher.FACTORY),
+        Variant.ofNative(whenAesNi(options, NativeConstraints.LINUX_X86_64_MUSL),
+            copyAndLoadNative("/linux_x86_64/crumple-cipher-aesni-musl.so", tmpDir), // Alpine
+            "AES-NI (Linux x86_64, musl)", NativeCrumpleCipher.FACTORY),
+
         Variant.ofNative(when(options, NativeConstraints.LINUX_X86_64),
             copyAndLoadNative("/linux_x86_64/crumple-cipher-ossl30x.so", tmpDir), // Ubuntu 22.04
             "OpenSSL 3.x.x (Linux x86_64)", NativeCrumpleCipher.FACTORY),
@@ -186,6 +194,10 @@ public final class Crumple {
 
   private static BooleanSupplier when(CrumpleOptions options, BooleanSupplier platform) {
     return options.nativesEnabled() ? platform : () -> false;
+  }
+
+  private static BooleanSupplier whenAesNi(CrumpleOptions options, BooleanSupplier platform) {
+    return options.aesNiEnabled() ? when(options, platform) : () -> false;
   }
 
   private static Runnable copyAndLoadNative(String path, @Nullable Path tmpDir) {
