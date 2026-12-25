@@ -208,6 +208,56 @@ class CrumpleCipherTest {
         process(nativeFactory.forEncryption(key, AES_IV), TEST_DATA)));
   }
 
+  /**
+   * Random streams in packets of random length, at random positions in their buffer. The native
+   * decryption handles 16 bytes at a time, so this covers every remainder, and that the state
+   * carries over from it.
+   */
+  @Test
+  void nativeMatchesJavaOnRandomStreams() throws GeneralSecurityException {
+    CrumpleCipherFactory nativeFactory = Crumple.cipher().factory();
+    assumeTrue(nativeFactory != JavaCrumpleCipher.FACTORY, "No native cipher on this host");
+
+    Random random = new Random(2);
+    for (int stream = 0; stream < 600; stream++) {
+      byte[] key = randomBytes(random, 16);
+      byte[] iv = randomBytes(random, 16);
+      try (CrumpleCipher javaEncrypt = JavaCrumpleCipher.FACTORY.forEncryption(aesKey(key), iv);
+          CrumpleCipher nativeEncrypt = nativeFactory.forEncryption(aesKey(key), iv);
+          CrumpleCipher nativeDecrypt = nativeFactory.forDecryption(aesKey(key), iv)) {
+        for (int packet = 0; packet < 20; packet++) {
+          byte[] plaintext = randomBytes(random, random.nextInt(random.nextInt(8) == 0 ? 5000 : 70));
+          byte[] expected = process(javaEncrypt, plaintext, false);
+          String message = "stream " + stream + ", packet " + packet + ", " + plaintext.length + " bytes";
+          assertArrayEquals(expected, processInside(nativeEncrypt, plaintext, random), message);
+          assertArrayEquals(plaintext, processInside(nativeDecrypt, expected, random), message);
+        }
+      }
+    }
+  }
+
+  // Runs the data through the cipher from the middle of a buffer, and checks nothing around it changed.
+  private static byte[] processInside(CrumpleCipher cipher, byte[] data, Random random) {
+    byte[] before = randomBytes(random, random.nextInt(33));
+    byte[] after = randomBytes(random, 32);
+    ByteBuf buf = allocate(cipher, before.length + data.length + after.length);
+    try {
+      buf.writeBytes(before).writeBytes(data).writeBytes(after);
+      cipher.process(buf.slice(before.length, data.length));
+      assertArrayEquals(before, ByteBufUtil.getBytes(buf, 0, before.length));
+      assertArrayEquals(after, ByteBufUtil.getBytes(buf, before.length + data.length, after.length));
+      return ByteBufUtil.getBytes(buf, before.length, data.length);
+    } finally {
+      buf.release();
+    }
+  }
+
+  private static byte[] randomBytes(Random random, int length) {
+    byte[] bytes = new byte[length];
+    random.nextBytes(bytes);
+    return bytes;
+  }
+
   private static void assertRoundTrip(CrumpleCipher encrypt, CrumpleCipher decrypt) {
     try {
       byte[] encrypted = process(encrypt, TEST_DATA, false);

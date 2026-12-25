@@ -10,6 +10,9 @@ Encryption is based on OpenSSL on Linux. OpenSSL has changed its ABI several tim
 native library is built for each supported ABI: currently OpenSSL 1.1.x and OpenSSL 3.x. On macOS, the
 system-provided CommonCrypto library is used instead.
 
+On Linux x86_64, encryption uses the CPU's AES instructions directly instead, without OpenSSL. OpenSSL is the fallback
+there, for CPUs without AES or SSSE3.
+
 When no native library is available for the current platform, crumple falls back to the JDK's
 `java.util.zip` and `javax.crypto` implementations.
 
@@ -44,12 +47,13 @@ Native libraries are provided for the following platforms:
 - Linux aarch64
 - macOS aarch64 (Apple Silicon)
 
-On Linux, the encryption library is provided in two variants, one for OpenSSL 1.1.x and one for OpenSSL 3.x.
+On Linux, the encryption library is provided in two variants, one for OpenSSL 1.1.x and one for OpenSSL 3.x. Linux
+x86_64 also has one that uses the CPU's AES instructions, which is preferred over both.
 The Linux libraries are built in the following environments:
 
-- Ubuntu 20.04: compression, and encryption against OpenSSL 1.1.x
+- Ubuntu 20.04: compression, and encryption against OpenSSL 1.1.x and with AES instructions
 - Ubuntu 22.04: encryption against OpenSSL 3.x
-- Alpine 3.24: compression, and encryption against OpenSSL 3.x, for musl libc systems
+- Alpine 3.24: compression, and encryption against OpenSSL 3.x and with AES instructions, for musl libc systems
 
 ## Building
 
@@ -91,6 +95,7 @@ On other Unix-like systems, the individual Linux build scripts can be used as a 
 
 - `build-support/compile-linux-compress.sh`
 - `build-support/compile-linux-crypto.sh`
+- `build-support/compile-linux-aesni.sh` (x86_64 only)
 
 These require a C toolchain, `cmake` and the OpenSSL development headers, and may need to be adapted to the
 target system.
@@ -99,7 +104,7 @@ target system.
 
 `./gradlew nativeTestBundle`, then `./build-support/verify-natives.sh <focal|jammy|alpine|macos>`, checks that the
 packaged jar loads the right native variant in each target environment (for the Ubuntu ones, `JAVA_HOME` must be a
-JDK built for an older glibc, such as Zulu). To fail the build when natives are missing, pass
+JDK built for an older glibc, such as Zulu). On x86_64 it checks both the AES-NI library and the OpenSSL fallback. To fail the build when natives are missing, pass
 `-Pcrumple.requireNatives=all` (or one platform, such as `linux_x86_64`); publishing requires `=all`.
 
 ## Continuous integration and publishing

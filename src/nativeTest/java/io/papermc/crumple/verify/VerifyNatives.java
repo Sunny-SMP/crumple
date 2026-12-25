@@ -115,12 +115,18 @@ public final class VerifyNatives {
   }
 
   private static boolean cipherMatchesNist(CrumpleCipherFactory factory) throws Exception {
+    SecretKeySpec key = new SecretKeySpec(NIST_KEY, "AES");
     ByteBuf buf = Unpooled.directBuffer(NIST_PLAINTEXT.length).writeBytes(NIST_PLAINTEXT);
-    try (CrumpleCipher cipher = factory.forEncryption(
-        new SecretKeySpec(NIST_KEY, "AES"), NIST_IV)) {
-      cipher.process(buf);
+    try (CrumpleCipher encrypt = factory.forEncryption(key, NIST_IV);
+        CrumpleCipher decrypt = factory.forDecryption(key, NIST_IV)) {
+      encrypt.process(buf);
       if (!Arrays.equals(NIST_CIPHERTEXT, ByteBufUtil.getBytes(buf))) {
         System.err.println("FAIL: encryption does not match the NIST AES-CFB8 test vector");
+        return false;
+      }
+      decrypt.process(buf);
+      if (!Arrays.equals(NIST_PLAINTEXT, ByteBufUtil.getBytes(buf))) {
+        System.err.println("FAIL: decryption does not match the NIST AES-CFB8 test vector");
         return false;
       }
       return true;

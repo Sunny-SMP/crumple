@@ -59,6 +59,8 @@ val nativeLibraries = mapOf(
     "linux_x86_64" to listOf(
         "crumple-compress.so",
         "crumple-compress-musl.so",
+        "crumple-cipher-aesni.so",
+        "crumple-cipher-aesni-musl.so",
         "crumple-cipher-ossl30x.so",
         "crumple-cipher-ossl11x.so",
         "crumple-cipher-ossl30x-musl.so",

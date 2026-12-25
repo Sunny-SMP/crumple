@@ -7,6 +7,9 @@
 #
 # The Ubuntu checks mount the host's JDK into the container, so JAVA_HOME must point to a glibc
 # JDK 25. Alpine installs its own (musl) JRE.
+#
+# On Linux x86_64, this checks the AES-NI library, and then the OpenSSL one behind it with an AES-NI
+# library that doesn't load, as on a CPU without AES.
 
 set -euo pipefail
 
@@ -41,15 +44,34 @@ case "$variant" in
     exit 1 ;;
 esac
 
+# Empty libraries: ahead of the jar on the class path, they are found first and fail to load.
+broken="build/native-test-broken-aesni"
+mkdir -p "$broken/linux_x86_64"
+: > "$broken/linux_x86_64/crumple-cipher-aesni.so"
+: > "$broken/linux_x86_64/crumple-cipher-aesni-musl.so"
+
+openssl_cipher="$cipher"
+if [ "$arch" = x86_64 ]; then
+  case "$variant" in
+    alpine) cipher="AES-NI (Linux $arch, musl)" ;;
+    *) cipher="AES-NI (Linux $arch)" ;;
+  esac
+fi
+
 CONTAINER_ENGINE="${CONTAINER_ENGINE:-docker}"
-run=("$CONTAINER_ENGINE" run --rm -v "$(pwd)/$bundle:/bundle:ro")
+run=("$CONTAINER_ENGINE" run --rm -v "$(pwd)/$bundle:/bundle:ro" -v "$(pwd)/$broken:/broken:ro")
+
+# Runs in the container, with java on the PATH: <main class> <compression> <cipher> <OpenSSL cipher>
+# shellcheck disable=SC2016
+verify='java --enable-native-access=ALL-UNNAMED -cp "/bundle/*" "$1" "$2" "$3" \
+  && java --enable-native-access=ALL-UNNAMED -cp "/broken:/bundle/*" "$1" "$2" "$4"'
 
 # The single-quoted scripts below expand their variables inside the container.
 # shellcheck disable=SC2016
 if [ "$variant" = alpine ]; then
   "${run[@]}" "$image" sh -c \
-    'apk add --no-cache -q openjdk25-jre-headless && exec java --enable-native-access=ALL-UNNAMED -cp "/bundle/*" "$@"' \
-    sh "$main" "$compress" "$cipher"
+    "apk add --no-cache -q openjdk25-jre-headless && $verify" \
+    sh "$main" "$compress" "$cipher" "$openssl_cipher"
 else
   if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
     echo "JAVA_HOME must point to a JDK 25 for the $variant check." >&2
@@ -57,6 +79,6 @@ else
   fi
   "${run[@]}" -v "$JAVA_HOME:/opt/java:ro" -e DEBIAN_FRONTEND=noninteractive "$image" sh -c \
     'apt-get update -qq && apt-get install -y -qq --no-install-recommends "$0" > /dev/null \
-      && exec /opt/java/bin/java --enable-native-access=ALL-UNNAMED -cp "/bundle/*" "$@"' \
-    "$openssl" "$main" "$compress" "$cipher"
+      && PATH="/opt/java/bin:$PATH" && '"$verify" \
+    "$openssl" "$main" "$compress" "$cipher" "$openssl_cipher"
 fi

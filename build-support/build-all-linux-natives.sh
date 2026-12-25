@@ -24,6 +24,8 @@ echo "Using container engine: $CONTAINER_ENGINE"
 read -r -a ARCHS <<< "${ARCHS:-x86_64 aarch64}"
 BASE_DOCKERFILE_VARIANTS=(ubuntu-focal ubuntu-jammy alpine)
 COMPRESSION_VARIANTS=(ubuntu-focal alpine)
+# Doesn't link against OpenSSL, so one build per libc is enough. x86_64 only.
+AESNI_VARIANTS=(ubuntu-focal alpine)
 
 for arch in "${ARCHS[@]}"; do
   case "$arch" in
@@ -66,4 +68,11 @@ for arch in "${ARCHS[@]}"; do
     echo "Building native compression for $arch on $variant..."
     $CONTAINER_ENGINE run --rm --pull=never "${RUN_ARGS[@]}" -v "$(pwd)":/app --platform linux/${arch} crumple-build:$variant-$arch /bin/bash -c "cd /app && ./build-support/compile-linux-compress.sh"
   done
+
+  if [ "$arch" = "x86_64" ]; then
+    for variant in "${AESNI_VARIANTS[@]}"; do
+      echo "Building AES-NI crypto for $arch on $variant..."
+      $CONTAINER_ENGINE run --rm --pull=never "${RUN_ARGS[@]}" -v "$(pwd)":/app --platform linux/${arch} crumple-build:$variant-$arch /bin/bash -c "cd /app && ./build-support/compile-linux-aesni.sh"
+    done
+  fi
 done
