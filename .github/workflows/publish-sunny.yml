@@ -1,0 +1,192 @@
+# Publishes the Sunny SMP fork as net.sunnysmp.crumple:crumple:<version from gradle.properties> to SunnyInfra, with the
+# Linux natives. Upstream's publish.yml only runs in PaperMC/crumple.
+#   - push to sunny with a -SNAPSHOT version: to the development repository
+#   - published GitHub release with a release version, on a commit with that version: to the releases repository
+# Needs the secrets REPO_USERNAME and REPO_PASSWORD.
+name: Publish (Sunny)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - sunny
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PLATFORMS: linux_x86_64,linux_aarch64
+
+jobs:
+  natives:
+    name: "Natives (Linux ${{ matrix.arch }})"
+    if: github.repository == 'Sunny-SMP/crumple'
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: "git / checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "natives / build"
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: ARCHS=$ARCH ./build-support/build-all-linux-natives.sh
+
+      - name: "natives / upload"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natives-linux_${{ matrix.arch }}
+          path: src/main/resources/linux_${{ matrix.arch }}/
+          if-no-files-found: error
+
+  assemble:
+    name: "Assemble jar"
+    needs: natives
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "git / checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "java / setup"
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: zulu
+          java-version: 25
+
+      - name: "gradle / setup"
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+
+      - name: "natives / download / x86_64"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: natives-linux_x86_64
+          path: src/main/resources/linux_x86_64
+
+      - name: "natives / download / aarch64"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: natives-linux_aarch64
+          path: src/main/resources/linux_aarch64
+
+      - name: "gradle / build"
+        run: ./gradlew build nativeTestBundle "-Pcrumple.requireNatives=$PLATFORMS" --stacktrace
+
+      - name: "bundle / upload"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-test-bundle
+          path: build/native-test-bundle/
+          if-no-files-found: error
+
+  verify:
+    name: "Verify (${{ matrix.variant }} ${{ matrix.platform.arch }})"
+    needs: assemble
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+        variant: [focal, jammy, alpine]
+    runs-on: ${{ matrix.platform.runner }}
+    steps:
+      - name: "git / checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A glibc JDK to mount into the Ubuntu containers (Alpine installs its own musl JRE).
+      - name: "java / setup"
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: zulu
+          java-version: 25
+
+      - name: "bundle / download"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-test-bundle
+          path: build/native-test-bundle
+
+      - name: "natives / verify"
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: ./build-support/verify-natives.sh "$VARIANT"
+
+  publish:
+    name: "Publish"
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "git / checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "java / setup"
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: zulu
+          java-version: 25
+
+      - name: "gradle / setup"
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+
+      - name: "natives / download / x86_64"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: natives-linux_x86_64
+          path: src/main/resources/linux_x86_64
+
+      - name: "natives / download / aarch64"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: natives-linux_aarch64
+          path: src/main/resources/linux_aarch64
+
+      - name: "bundle / download"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-test-bundle
+          path: ${{ runner.temp }}/verified
+
+      # Gradle rebuilds the jar for publishing; it has to be byte-identical to the one the verify jobs ran.
+      - name: "gradle / jar / compare with verified"
+        id: jar
+        env:
+          VERIFIED: ${{ runner.temp }}/verified
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          ./gradlew jar "-Pcrumple.requireNatives=$PLATFORMS" --stacktrace
+          cmp "build/libs/crumple-$version.jar" "$VERIFIED/crumple-$version.jar"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # A release version is published by its GitHub release, not by the push before it. indra skips a repository whose
+      # credentials are unset, which would make `publish` a silent no-op.
+      - name: "gradle / publish"
+        if: github.event_name == 'release' || endsWith(steps.jar.outputs.version, '-SNAPSHOT')
+        env:
+          ORG_GRADLE_PROJECT_SunnyInfraUsername: ${{ secrets.REPO_USERNAME }}
+          ORG_GRADLE_PROJECT_SunnyInfraPassword: ${{ secrets.REPO_PASSWORD }}
+        run: |
+          : "${ORG_GRADLE_PROJECT_SunnyInfraUsername:?REPO_USERNAME is not set}"
+          : "${ORG_GRADLE_PROJECT_SunnyInfraPassword:?REPO_PASSWORD is not set}"
+          ./gradlew publish "-Pcrumple.requireNatives=$PLATFORMS" --stacktrace

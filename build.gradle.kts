@@ -5,7 +5,8 @@ plugins {
     alias(libs.plugins.spotless)
 }
 
-group = "io.papermc.crumple"
+// The Sunny SMP fork: only the Maven group differs, the packages and the module name are those of upstream.
+group = "net.sunnysmp.crumple"
 description = "Native implementations of Minecraft protocol compression and encryption, with pure Java fallbacks"
 
 java {
@@ -80,7 +81,7 @@ val nativeLibraries = mapOf(
 
 // -Pcrumple.requireNatives=<platform>,<platform>... or =all: the jar fails to build unless every library of those
 // platforms is present, and no unknown native library is. Without the property, a jar with only the host's (or no)
-// natives builds as before. Publishing to the PaperMC repositories requires =all.
+// natives builds as before. Publishing to the SunnyInfra repositories requires those of publishedPlatforms.
 val requiredNatives: List<String> = providers.gradleProperty("crumple.requireNatives").orNull?.let { value ->
     val platforms = if (value == "all") nativeLibraries.keys.toList() else value.split(',').map(String::trim)
     val unknown = platforms - nativeLibraries.keys
@@ -137,24 +138,31 @@ val nativeTestBundle by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("native-test-bundle"))
 }
 
-// A repository is only added when its <name>Username and <name>Password properties are set; releases are signed, and
-// publishing one requires a clean, tagged checkout.
+// A repository is only added when its <name>Username and <name>Password properties are set. -SNAPSHOT versions go to the
+// development repository, all others to the releases one.
 indra {
-    publishSnapshotsTo("paperSnapshots", "https://repo.papermc.io/repository/maven-snapshots/")
-    publishReleasesTo("paperReleases", "https://repo.papermc.io/repository/maven-releases/")
+    publishSnapshotsTo("SunnyInfra", "https://repo.sunnyinfra.cloud/development/")
+    publishReleasesTo("SunnyInfra", "https://repo.sunnyinfra.cloud/releases/")
     gpl3OrLaterLicense()
-    github("PaperMC", "crumple")
-    signWithKeyFromProperties("signingKey", "signingPassword")
+    github("Sunny-SMP", "crumple")
     configurePublications {
         from(components["java"])
     }
 }
 
+// indra signs release versions, which SunnyInfra doesn't need.
+tasks.withType<Sign>().configureEach {
+    enabled = false
+}
+
+// The platforms the fork ships natives for. Crumple falls back to Java on the others, such as macOS.
+val publishedPlatforms = listOf("linux_x86_64", "linux_aarch64")
+
 tasks.withType<PublishToMavenRepository>().configureEach {
-    val allPlatforms = requiredNatives.toSet() == nativeLibraries.keys
+    val missing = publishedPlatforms - requiredNatives.toSet()
     doFirst {
-        if (!allPlatforms) {
-            throw GradleException("Publishing to ${repository.name} needs -Pcrumple.requireNatives=all, so the jar ships every native library")
+        if (missing.isNotEmpty()) {
+            throw GradleException("Publishing to ${repository.name} needs -Pcrumple.requireNatives=${publishedPlatforms.joinToString(",")}; missing: $missing")
         }
     }
 }

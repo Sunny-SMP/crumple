@@ -104,10 +104,20 @@ target system.
 
 `./gradlew nativeTestBundle`, then `./build-support/verify-natives.sh <focal|jammy|alpine|macos>`, checks that the
 packaged jar loads the right native variant in each target environment (for the Ubuntu ones, `JAVA_HOME` must be a
-JDK built for an older glibc, such as Zulu). On x86_64 it checks both the AES-NI library and the OpenSSL fallback. To fail the build when natives are missing, pass
-`-Pcrumple.requireNatives=all` (or one platform, such as `linux_x86_64`); publishing requires `=all`.
+JDK built for an older glibc, such as Zulu). On x86_64 it checks both the AES-NI library and the OpenSSL fallback. To
+fail the build when natives are missing, pass `-Pcrumple.requireNatives=all` (or some platforms, such as
+`linux_x86_64`); publishing requires `=linux_x86_64,linux_aarch64`.
 
-## Continuous integration and publishing
+## Sunny SMP fork
+
+This fork is published to SunnyInfra as `net.sunnysmp.crumple:crumple`, with natives for Linux only. The packages and the
+module are still `io.papermc.crumple`, so it replaces upstream's artifact without code changes.
+
+`.github/workflows/publish-sunny.yml` publishes pushes to `sunny` with a `-SNAPSHOT` version to the development
+repository. To publish a release version, push a commit setting it in `gradle.properties` to `sunny`, then publish a
+GitHub release on that commit.
+
+## Continuous integration and publishing (upstream)
 
 `.github/workflows/publish.yml` builds each platform's natives on a [Namespace](https://namespace.so) runner of that
 platform, packages them into one jar and checks it with `verify-natives.sh` before publishing. Pushes to `main`
